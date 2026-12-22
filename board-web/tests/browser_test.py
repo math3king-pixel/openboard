@@ -28,7 +28,7 @@ def main() -> None:
 
         # 1. 글쓰기
         page.goto(f"{BASE}/b/free")
-        page.get_by_role("link", name="✏️ 글쓰기").click()
+        page.get_by_role("link", name="글쓰기", exact=True).click()
         page.fill("input[name=author]", "플레이라이트")
         page.fill("input[name=password]", "pw1234")
         page.select_option("select[name=category]", "잡담")
@@ -47,7 +47,7 @@ def main() -> None:
 
         # 3. 목록에 보이는지
         page.goto(f"{BASE}/b/free")
-        expect(page.locator(".board-table")).to_contain_text(TITLE)
+        expect(page.locator(".post-list")).to_contain_text(TITLE)
         step("목록에 새 글이 보임")
 
         # 4. 틀린 비밀번호로 수정 시도 → 차단
@@ -83,7 +83,7 @@ def main() -> None:
         page.fill("input[name=password]", "pw1234")
         page.get_by_role("button", name="삭제").click()
         page.wait_for_url(f"{BASE}/b/free")
-        expect(page.locator(".board-table")).not_to_contain_text(TITLE)
+        expect(page.locator(".post-list")).not_to_contain_text(TITLE)
         page.screenshot(path="tests/last-mobile.png", full_page=True)
         resp = page.goto(post_url)
         assert resp is not None and resp.status == 404, f"삭제된 글이 아직 열림 ({resp and resp.status})"

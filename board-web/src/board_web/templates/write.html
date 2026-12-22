@@ -6,11 +6,11 @@
 <form class="box write-form" method="post" action="{{ '/p/' ~ post.id ~ '/edit' if password is defined else '/b/' ~ board.slug ~ '/write' }}">
   {% if password is defined %}<input type="hidden" name="password" value="{{ password }}"><input type="hidden" name="action" value="edit">
   {% else %}
-  <div class="row">
+  <div class="row-form">
     <input name="author" placeholder="닉네임" required maxlength="30" value="{{ post.author if post else '' }}">
     <input type="password" name="password" placeholder="비밀번호 (수정·삭제 시 필요)" required>
   </div>{% endif %}
-  <div class="row">
+  <div class="row-form">
     <select name="category">
       <option value="">말머리 선택</option>
       {% for c in board.category_list %}<option {{ 'selected' if post and post.category == c }}>{{ c }}</option>{% endfor %}

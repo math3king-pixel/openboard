@@ -1,9 +1,0 @@
-{
-  "mcpServers": {
-    "openboard": {
-      "command": "uv",
-      "args": ["run", "--directory", "board-mcp", "board-mcp"],
-      "env": { "BOARD_URL": "http://127.0.0.1:8000" }
-    }
-  }
-}

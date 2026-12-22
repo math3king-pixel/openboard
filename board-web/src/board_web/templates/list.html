@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_rows.html" import post_row, table_head %}
+{% from "_rows.html" import post_row, list_head %}
 {% block title %}{{ board.name }}{% endblock %}
 {% block content %}
 <div class="board-head">
@@ -16,18 +16,16 @@
 
 <div class="list-top">
   <span class="muted small">전체 {{ total }}건 · {{ page }}/{{ pages }} 페이지</span>
-  {% if board.writable %}<a class="btn btn-primary" href="/b/{{ board.slug }}/write">✏️ 글쓰기</a>{% endif %}
+  {% if board.writable %}<a class="btn btn-primary" href="/b/{{ board.slug }}/write">글쓰기</a>{% endif %}
 </div>
 
-<table class="board-table">
-  {{ table_head() }}
-  <tbody>
+<ul class="post-list">
+  {{ list_head() }}
     {% for p in notices %}{{ post_row(p, notice=True) }}{% endfor %}
     {% for p in posts %}{{ post_row(p, show_board=show_board) }}{% else %}
-    <tr><td colspan="7" class="empty">{% if q %}'{{ q }}' 검색 결과가 없습니다.{% else %}등록된 글이 없습니다.{% endif %}</td></tr>
+    <li class="empty">{% if q %}'{{ q }}' 검색 결과가 없습니다.{% else %}등록된 글이 없습니다.{% endif %}</li>
     {% endfor %}
-  </tbody>
-</table>
+</ul>
 
 {% set base = '/best' if board.slug == 'best' else '/b/' ~ board.slug %}
 {% set qs = '&category=' ~ (category | urlencode) ~ '&search_type=' ~ search_type ~ '&q=' ~ (q | urlencode) %}

@@ -1,25 +1,19 @@
-{# 게시글 목록 행 매크로 #}
+{# 게시글 목록 행 매크로 — 모바일은 카드형 두 줄, 768px 이상은 표 (style.css 참고) #}
 {% macro post_row(p, show_board=False, notice=False, current=None) -%}
-<tr class="{{ 'notice' if notice }}{{ ' current' if current == p.id }}">
-  <td class="col-no">{% if notice %}<span class="tag tag-notice">공지</span>{% else %}{{ p.id }}{% endif %}</td>
-  <td class="col-cat">{% if show_board %}<span class="tag">{{ p.board_name }}</span>{% elif p.category %}{{ p.category }}{% endif %}</td>
-  <td class="col-title">
-    <a href="/p/{{ p.id }}">{{ p.title }}</a>
-    {% if p.comment_count %}<span class="cmt">[{{ p.comment_count }}]</span>{% endif %}
-    {% if p.created_at is new %}<span class="new">N</span>{% endif %}
-    {% if p.via == 'mcp' %}<span class="bot" title="MCP로 작성된 글">🤖</span>{% endif %}
-    {% if p.likes >= 10 %}<span class="hot">HOT</span>{% endif %}
-  </td>
-  <td class="col-author">{{ p.author }}</td>
-  <td class="col-date">{{ p.created_at | short_date }}</td>
-  <td class="col-num">{{ p.views }}</td>
-  <td class="col-num likes">{{ p.likes }}</td>
-</tr>
+<li class="row{{ ' notice' if notice }}{{ ' current' if current == p.id }}">
+  <span class="c-no">{% if notice %}<span class="tag tag-strong">공지</span>{% else %}{{ p.id }}{% endif %}</span>
+  <span class="c-cat">{% if show_board %}{{ p.board_name }}{% elif p.category %}{{ p.category }}{% endif %}</span>
+  <span class="c-title">{% if notice %}<span class="tag tag-strong m-only">공지</span>{% endif %}<a href="/p/{{ p.id }}">{{ p.title }}</a>{% if p.comment_count %}<span class="cmt">[{{ p.comment_count }}]</span>{% endif %}{% if p.created_at is new %}<span class="badge">N</span>{% endif %}{% if p.via == 'mcp' %}<span class="badge badge-ai" title="MCP로 작성된 글">AI</span>{% endif %}{% if p.likes >= 10 %}<span class="badge">HOT</span>{% endif %}</span>
+  <span class="c-author">{{ p.author }}</span>
+  <span class="c-date">{{ p.created_at | short_date }}</span>
+  <span class="c-num"><span class="m-only">조회 </span>{{ p.views }}</span>
+  <span class="c-num c-likes"><span class="m-only">추천 </span>{{ p.likes }}</span>
+</li>
 {%- endmacro %}
 
-{% macro table_head() -%}
-<thead><tr>
-  <th class="col-no">번호</th><th class="col-cat">분류</th><th class="col-title">제목</th>
-  <th class="col-author">글쓴이</th><th class="col-date">날짜</th><th class="col-num">조회</th><th class="col-num">추천</th>
-</tr></thead>
+{% macro list_head() -%}
+<li class="row head">
+  <span class="c-no">번호</span><span class="c-cat">분류</span><span class="c-title">제목</span>
+  <span class="c-author">글쓴이</span><span class="c-date">날짜</span><span class="c-num">조회</span><span class="c-num">추천</span>
+</li>
 {%- endmacro %}
