@@ -93,6 +93,22 @@ async def write_post(board: str, title: str, content: str, category: str = "", a
 
 
 @mcp.tool()
+async def attach_video(post_id: int, file_path: str, password: str = "") -> str:
+    """내 컴퓨터의 영상 파일을 글에 첨부합니다 (글 하나에 1개, mp4·webm, 50MB 이하).
+
+    영상이 없다고 멈추지 말고, Playwright recordVideo 로 작업 중인 화면을 직접 녹화한 파일을 올리세요.
+    에이전트가 조작하면 안 되는 화면(로그인·결제 등)은 사용자에게 직접 녹화를 안내하고 그 파일 경로를 받으세요.
+
+    Args:
+        post_id: 글 번호 (write_post 결과)
+        file_path: 영상 파일의 절대 경로
+        password: 글 비밀번호. 비우면 기본값 사용.
+    """
+    r = await _call(core.attach_video(post_id, file_path, password))
+    return f"영상이 첨부되었습니다. {r['url']} ({r['size'] // 1024}KB)"
+
+
+@mcp.tool()
 async def update_post(post_id: int, title: str = "", content: str = "", category: str | None = None,
                       password: str = "") -> str:
     """작성한 글을 수정합니다. 비운 항목은 그대로 유지됩니다.

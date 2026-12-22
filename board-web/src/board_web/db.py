@@ -69,3 +69,41 @@ def boards() -> list[dict]:
     resp = client().get("/boards", params={"select": "*", "order": "sort"})
     _raise_for(resp)
     return resp.json()
+
+
+# ------------------------------------------------------------------ 영상 (Supabase Storage, 버킷 videos)
+VIDEO_BUCKET = "videos"
+VIDEO_MAX_BYTES = 50 * 1024 * 1024  # 버킷 제한과 같음
+
+
+def video_kind(data: bytes) -> tuple[str, str] | None:
+    """파일 앞부분(시그니처)으로 형식을 판별한다. 확장자·브라우저가 준 타입은 믿지 않는다."""
+    if data[:4] == b"\x1a\x45\xdf\xa3":
+        return "video/webm", "webm"
+    if data[4:8] == b"ftyp":
+        return "video/mp4", "mp4"
+    return None
+
+
+def _storage_url(path: str = "") -> str:
+    return os.environ["SUPABASE_URL"].rstrip("/") + "/storage/v1" + path
+
+
+def upload_video(path: str, data: bytes, mime: str) -> None:
+    resp = client().post(_storage_url(f"/object/{VIDEO_BUCKET}/{path}"), content=data,
+                         headers={"Content-Type": mime, "x-upsert": "false"}, timeout=120)
+    if resp.status_code >= 400:
+        raise HTTPException(400 if resp.status_code < 500 else 502,
+                            f"영상 업로드에 실패했습니다 ({resp.status_code}).")
+
+
+def delete_video_file(path: str) -> None:
+    """글에서 떼어진(연결 없는) 파일만 지워진다 (storage RLS). 실패해도 글 동작은 막지 않는다."""
+    try:
+        client().request("DELETE", _storage_url(f"/object/{VIDEO_BUCKET}"), json={"prefixes": [path]})
+    except httpx.HTTPError:
+        pass
+
+
+def video_public_url(path: str) -> str:
+    return _storage_url(f"/object/public/{VIDEO_BUCKET}/{path}")

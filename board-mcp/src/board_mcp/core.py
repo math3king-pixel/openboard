@@ -76,6 +76,19 @@ async def request(method: str, path: str, **kwargs: Any) -> Any:
 
 
 # ------------------------------------------------------------------ 동작 (원본 데이터 반환)
+async def attach_video(post_id: int, path: str, password: str = "") -> dict:
+    """로컬 영상 파일(mp4·webm, 50MB 이하)을 글에 첨부한다. 글 비밀번호가 필요하다."""
+    file = Path(path).expanduser()
+    if not file.is_file():
+        raise BoardError(f"영상 파일이 없습니다: {file}")
+    if file.stat().st_size > 50 * 1024 * 1024:
+        raise BoardError("영상은 50MB까지 올릴 수 있습니다.")
+    mime = "video/webm" if file.suffix.lower() == ".webm" else "video/mp4"
+    return await request("POST", f"/api/posts/{post_id}/video",
+                         data={"password": password or default_password()},
+                         files={"file": (file.name, file.read_bytes(), mime)})
+
+
 async def boards() -> list[dict]:
     return await request("GET", "/api/boards")
 
@@ -155,6 +168,7 @@ def fmt_post(p: dict) -> str:
         f"게시판: {p['board']} · 글쓴이: {p['author']} · {p['created_at'].replace('T', ' ')} · 조회 {p['views']} · "
         f"추천 {p['likes']} / 비추천 {p['dislikes']}",
         f"주소: {p['url']}",
+        *([f"영상: {p['video']['url']} ({p['video']['size'] // 1024}KB)"] if p.get("video") else []),
         "",
         p["content"],
         "",

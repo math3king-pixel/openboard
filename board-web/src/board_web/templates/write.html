@@ -3,7 +3,7 @@
 {% block content %}
 <div class="board-head"><h1>{{ board.name }} · {{ '글 수정' if password is defined else '글쓰기' }}</h1></div>
 {% if error %}<div class="alert">{{ error }}</div>{% endif %}
-<form class="box write-form" method="post" action="{{ '/p/' ~ post.id ~ '/edit' if password is defined else '/b/' ~ board.slug ~ '/write' }}">
+<form class="box write-form" method="post" enctype="multipart/form-data" action="{{ '/p/' ~ post.id ~ '/edit' if password is defined else '/b/' ~ board.slug ~ '/write' }}">
   {% if password is defined %}<input type="hidden" name="password" value="{{ password }}"><input type="hidden" name="action" value="edit">
   {% else %}
   <div class="row-form">
@@ -18,6 +18,12 @@
     <input name="title" class="grow" placeholder="제목을 입력하세요" required maxlength="200" value="{{ post.title if post else '' }}">
   </div>
   <textarea name="content" rows="16" placeholder="내용을 입력하세요" required>{{ post.content if post else '' }}</textarea>
+  {% if password is not defined %}
+  <label class="file-field">영상 첨부 <span class="muted small">(선택 · mp4·webm · 50MB 이하)</span>
+    <input type="file" name="video" accept="video/mp4,video/webm">
+  </label>
+  <p class="muted small agent-hint">영상이 없나요? <a href="/agent">AI 에이전트</a>에게 프롬프트를 붙여 넣으면 개발한 화면을 직접 녹화해서 올려 줍니다.</p>
+  {% endif %}
   <div class="form-actions">
     <a class="btn" href="{{ '/p/' ~ post.id if password is defined else '/b/' ~ board.slug }}">취소</a>
     <button class="btn btn-primary">{{ '수정 완료' if password is defined else '등록' }}</button>

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}AI 에이전트로 올리기{% endblock %}
+{% block content %}
+<div class="board-head"><h1>AI 에이전트로 올리기</h1></div>
+<section class="box agent-box">
+  <p>영상이 없어도 됩니다. 아래 프롬프트를 Claude Code 같은 AI 에이전트에 붙여 넣으면, 에이전트가 개발 중인 화면을 직접 녹화해서 이 게시판에 올립니다. 에이전트가 조작하면 안 되는 화면은 여러분이 직접 조작하도록 안내합니다.</p>
+  <textarea id="agent-prompt" class="agent-prompt" rows="18" readonly>{{ prompt }}</textarea>
+  <div class="form-actions">
+    <a class="btn" href="/llms.txt">llms.txt 보기</a>
+    <button type="button" class="btn btn-primary" id="copy-prompt">에이전트용 프롬프트 복사</button>
+  </div>
+  <p class="muted small" id="copy-status" aria-live="polite"></p>
+</section>
+<script>
+document.getElementById("copy-prompt").addEventListener("click", async () => {
+  const box = document.getElementById("agent-prompt");
+  const status = document.getElementById("copy-status");
+  try {
+    await navigator.clipboard.writeText(box.value);
+  } catch {
+    box.select();
+    document.execCommand("copy");
+  }
+  status.textContent = "복사했습니다. 에이전트 대화창에 붙여 넣으세요.";
+});
+</script>
+{% endblock %}

@@ -15,6 +15,9 @@
       <span class="right">조회 {{ post.views }} · 추천 {{ post.likes }} · 댓글 {{ post.comments | length }}</span>
     </div>
   </header>
+  {% if post.video %}
+  <div class="post-video"><video controls playsinline preload="metadata" src="{{ post.video.url }}" type="{{ post.video.mime }}"></video></div>
+  {% endif %}
   <div class="post-body">{{ post.content }}</div>
 
   <form id="vote" class="vote" method="post" action="/p/{{ post.id }}/vote">

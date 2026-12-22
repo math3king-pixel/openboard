@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import math
 import os
+import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from fastapi import FastAPI, Form, Header, HTTPException, Request
+from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -87,7 +88,10 @@ def list_notices(board: str | None) -> list[dict]:
 
 
 def fetch_post(post_id: int, count_view: bool = False) -> dict:
-    return db.rpc("board_get_post", p_id=post_id, p_count_view=count_view)
+    post = db.rpc("board_get_post", p_id=post_id, p_count_view=count_view)
+    if post.get("video"):
+        post["video"]["url"] = db.video_public_url(post["video"]["path"])
+    return post
 
 
 # 아래 쓰기 함수들은 서버에서 먼저 검사하고, DB 함수가 한 번 더 검사한다.
@@ -119,7 +123,44 @@ def update_post(post_id: int, password: str, title: str | None, content: str | N
 
 def delete_post(post_id: int, password: str) -> str:
     verify_post_password(post_id, password)
-    return db.rpc("board_delete_post", p_id=post_id, p_password=password)
+    video = db.rpc("board_get_post", p_id=post_id).get("video")
+    board = db.rpc("board_delete_post", p_id=post_id, p_password=password)
+    if video:  # 글이 지워지면 연결이 사라져 파일을 지울 수 있게 됨
+        db.delete_video_file(video["path"])
+    return board
+
+
+def check_video(data: bytes) -> tuple[str, str]:
+    """영상 파일 검사 (서버). 크기와 파일 시그니처로 mp4·webm 만 허용."""
+    if len(data) > db.VIDEO_MAX_BYTES:
+        raise HTTPException(413, "영상은 50MB까지 올릴 수 있습니다.")
+    kind = db.video_kind(data)
+    if not kind:
+        raise HTTPException(400, "mp4 또는 webm 영상만 올릴 수 있습니다.")
+    return kind
+
+
+def attach_video(post_id: int, password: str, data: bytes) -> dict:
+    """영상을 올리고 글에 연결한다. 연결 단계에서 DB가 비밀번호를 한 번 더 검사한다."""
+    mime, ext = check_video(data)
+    verify_post_password(post_id, password)
+    if db.rpc("board_get_post", p_id=post_id).get("video"):
+        raise HTTPException(409, "이미 영상이 첨부된 글입니다.")
+    path = f"{post_id}/{uuid.uuid4().hex}.{ext}"
+    db.upload_video(path, data, mime)
+    try:
+        video = db.rpc("board_attach_video", p_id=post_id, p_password=password, p_path=path)
+    except HTTPException:
+        db.delete_video_file(path)
+        raise
+    return video | {"url": db.video_public_url(path)}
+
+
+async def read_upload(file: UploadFile | None) -> bytes | None:
+    if file is None or not file.filename:
+        return None
+    data = await file.read(db.VIDEO_MAX_BYTES + 1)
+    return data or None
 
 
 def create_comment(post_id: int, author: str, password: str, content: str, via: str = "web") -> int:
@@ -178,10 +219,20 @@ def write_form(request: Request, slug: str):
 
 
 @app.post("/b/{slug}/write")
-def write_submit(request: Request, slug: str, title: str = Form(""), content: str = Form(""),
-                 author: str = Form(""), password: str = Form(""), category: str = Form("")):
+async def write_submit(request: Request, slug: str, title: str = Form(""), content: str = Form(""),
+                       author: str = Form(""), password: str = Form(""), category: str = Form(""),
+                       video: UploadFile | None = File(None)):
     try:
+        data = await read_upload(video)
+        if data:
+            check_video(data)  # 글을 만들기 전에 먼저 검사
         post_id = create_post(slug, category, title, content, author, password)
+        if data:
+            try:
+                attach_video(post_id, password, data)
+            except HTTPException:
+                delete_post(post_id, password)  # 영상이 실패하면 글도 남기지 않음
+                raise
     except HTTPException as e:
         form = {"title": title, "content": content, "author": author, "category": category}
         return templates.TemplateResponse(
@@ -280,6 +331,22 @@ def healthz():
 
 
 LLMS_TXT = (BASE / "llms.txt").read_text(encoding="utf-8")
+AGENT_PROMPT = (BASE / "agent_prompt.txt").read_text(encoding="utf-8")
+
+
+def agent_prompt(request: Request) -> str:
+    return AGENT_PROMPT.format(base=str(request.base_url).rstrip("/"))
+
+
+@app.get("/agent", response_class=HTMLResponse)
+def agent_page(request: Request):
+    """에이전트에 붙여 넣을 프롬프트 (녹화·업로드 안내) + 복사 버튼."""
+    return templates.TemplateResponse(request, "agent.html", page_context(request, prompt=agent_prompt(request)))
+
+
+@app.get("/agent.txt", include_in_schema=False)
+def agent_prompt_txt(request: Request):
+    return PlainTextResponse(agent_prompt(request), media_type="text/plain; charset=utf-8")
 
 
 @app.get("/llms.txt", include_in_schema=False)
@@ -369,6 +436,17 @@ def api_delete_post(post_id: int, body: PasswordIn, x_api_key: str | None = Head
     require_key(x_api_key)
     delete_post(post_id, body.password)
     return {"deleted": post_id}
+
+
+@app.post("/api/posts/{post_id}/video", status_code=201)
+async def api_attach_video(post_id: int, password: str = Form(...), file: UploadFile = File(...),
+                           x_api_key: str | None = Header(None)):
+    """글에 영상 1개 첨부 (multipart: password, file). mp4·webm, 50MB 이하."""
+    require_key(x_api_key)
+    data = await read_upload(file)
+    if not data:
+        raise HTTPException(400, "영상 파일이 비어 있습니다.")
+    return attach_video(post_id, password, data)
 
 
 @app.post("/api/posts/{post_id}/comments", status_code=201)

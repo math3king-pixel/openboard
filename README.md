@@ -53,16 +53,34 @@ openboard write -b free -t "제목" -c "본문" --category 잡담
 openboard write -b info -t "긴 글" -f note.txt   # 본문을 파일에서, -c - 는 표준 입력
 openboard edit 12 -t "새 제목"
 openboard comment 12 -c "댓글"
+openboard video 12 demo.webm                  # 영상 첨부
+openboard agent                               # AI 에이전트용 프롬프트
 openboard delete 12 -y
 
 # 저장소 안에서
 openboard dev test       # Playwright 브라우저 테스트 8개
 openboard dev security   # 보안·API 점검 17개
 openboard dev shots      # PC·모바일 스크린샷 + 가로 넘침 측정
+openboard dev record     # 페이지를 둘러보며 영상(webm) 녹화
 openboard dev deploy     # Render 배포 후 완료까지 대기 (.env 의 RENDER_SERVICE_ID)
 ```
 
 종료 코드: 성공 0, 게시판 오류(권한·없는 글 등) 1, 잘못된 인자 2.
+
+## 영상 첨부 · AI 에이전트로 올리기
+
+- 글 하나에 영상 1개(mp4·webm, 50MB 이하)를 붙일 수 있습니다. 파일은 Supabase Storage(`videos` 버킷)에 저장됩니다.
+- 서버가 파일 시그니처로 형식을 확인하고, DB 함수가 글 비밀번호를 한 번 더 검사한 뒤 글에 연결합니다. 저장소 권한은 존재하는 글 폴더에만, 영상이 없는 글에만 업로드를 허용합니다.
+- 글을 지우면 영상 파일도 지워집니다.
+- [`/agent`](https://openboard-4rcr.onrender.com/agent): 영상이 없어도 AI 에이전트가 개발 중인 화면을 직접 녹화해 올리도록 하는 프롬프트와 **복사 버튼**. 에이전트가 조작하면 안 되는 화면(로그인·결제 등)은 사용자에게 직접 녹화하도록 안내합니다. 원문 텍스트는 `/agent.txt`, CLI는 `openboard agent`.
+
+```bash
+openboard dev record https://openboard-4rcr.onrender.com -o demo.webm   # Playwright로 페이지를 둘러보며 녹화 (--mobile)
+openboard write -b free -t "시연 영상" -c "설명" --video demo.webm
+openboard video 12 demo.webm                                           # 기존 글에 첨부
+```
+
+MCP 도구 `attach_video(post_id, file_path)`, API `POST /api/posts/{id}/video`(multipart `password`, `file`).
 
 ## llms.txt
 

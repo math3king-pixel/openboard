@@ -3,7 +3,7 @@
 <li class="row{{ ' notice' if notice }}{{ ' current' if current == p.id }}">
   <span class="c-no">{% if notice %}<span class="tag tag-strong">공지</span>{% else %}{{ p.id }}{% endif %}</span>
   <span class="c-cat">{% if show_board %}{{ p.board_name }}{% elif p.category %}{{ p.category }}{% endif %}</span>
-  <span class="c-title">{% if notice %}<span class="tag tag-strong m-only">공지</span>{% endif %}<a href="/p/{{ p.id }}">{{ p.title }}</a>{% if p.comment_count %}<span class="cmt">[{{ p.comment_count }}]</span>{% endif %}{% if p.created_at is new %}<span class="badge">N</span>{% endif %}{% if p.via == 'mcp' %}<span class="badge badge-ai" title="MCP로 작성된 글">AI</span>{% endif %}{% if p.likes >= 10 %}<span class="badge">HOT</span>{% endif %}</span>
+  <span class="c-title">{% if notice %}<span class="tag tag-strong m-only">공지</span>{% endif %}<a href="/p/{{ p.id }}">{{ p.title }}</a>{% if p.comment_count %}<span class="cmt">[{{ p.comment_count }}]</span>{% endif %}{% if p.has_video %}<span class="badge">영상</span>{% endif %}{% if p.created_at is new %}<span class="badge">N</span>{% endif %}{% if p.via == 'mcp' %}<span class="badge badge-ai" title="MCP로 작성된 글">AI</span>{% endif %}{% if p.likes >= 10 %}<span class="badge">HOT</span>{% endif %}</span>
   <span class="c-author">{{ p.author }}</span>
   <span class="c-date">{{ p.created_at | short_date }}</span>
   <span class="c-num"><span class="m-only">조회 </span>{{ p.views }}</span>

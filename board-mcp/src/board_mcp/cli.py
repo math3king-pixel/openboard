@@ -11,7 +11,9 @@ MCP 서버와 같은 기능(게시판·글·댓글)을 터미널에서 쓰고, �
   openboard edit 12 -t 새제목              수정
   openboard delete 12                      삭제
   openboard comment 12 -c 내용             댓글
-  openboard dev test|security|shots|deploy 저장소 안에서 테스트·배포
+  openboard video 12 demo.webm             영상 첨부 (write --video 로 한 번에도 가능)
+  openboard agent                          AI 에이전트용 프롬프트 (녹화·업로드 안내)
+  openboard dev test|security|shots|record|deploy  저장소 안에서 테스트·녹화·배포
 
 모든 조회 명령은 --json 으로 원본 데이터를 출력한다. 설정은 .env (core.py 참고).
 """
@@ -87,7 +89,25 @@ def cmd_read(args):
 def cmd_write(args):
     body = _read_body(args.content, args.file)
     data = asyncio.run(core.create_post(args.board, args.title, body, args.category, args.author, args.password))
-    _out(args, data, f"글이 등록되었습니다. #{data['id']} {data['url']}")
+    msg = f"글이 등록되었습니다. #{data['id']} {data['url']}"
+    if args.video:
+        try:
+            data["video"] = asyncio.run(core.attach_video(data["id"], args.video, args.password))
+        except core.BoardError as e:
+            sys.exit(f"{msg}\n영상 첨부 실패: {e}  (다시: openboard video {data['id']} 파일)")
+        msg += f"\n영상 첨부: {data['video']['url']}"
+    _out(args, data, msg)
+
+
+def cmd_video(args):
+    data = asyncio.run(core.attach_video(args.id, args.path, args.password))
+    _out(args, data, f"영상이 첨부되었습니다. {data['url']} ({data['size'] // 1024}KB)")
+
+
+def cmd_agent(args):
+    import httpx
+    text = httpx.get(core.board_url() + "/agent.txt", timeout=90).text
+    print(text)
 
 
 def cmd_edit(args):
@@ -137,6 +157,11 @@ def cmd_dev_security(args):
 
 def cmd_dev_shots(args):
     _run_test("screenshots.py", args.url or core.board_url(), str(Path(args.out).resolve()), args.prefix)
+
+
+def cmd_dev_record(args):
+    _run_test("record_demo.py", args.target or core.board_url(), str(Path(args.output).resolve()),
+              "--mobile" if args.mobile else "--pc", str(args.seconds))
 
 
 def cmd_dev_deploy(args):
@@ -214,7 +239,16 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("-f", "--file", help="본문 파일 (UTF-8)")
     s.add_argument("--category", default="")
     s.add_argument("-a", "--author", default="")
+    s.add_argument("--video", help="함께 첨부할 영상 파일 (mp4·webm, 50MB 이하)")
     s.set_defaults(func=cmd_write)
+
+    s = sub.add_parser("video", parents=[common, auth], help="글에 영상 첨부 (글 하나에 1개)")
+    s.add_argument("id", type=int)
+    s.add_argument("path", help="영상 파일 (mp4·webm, 50MB 이하)")
+    s.set_defaults(func=cmd_video)
+
+    s = sub.add_parser("agent", parents=[common], help="AI 에이전트에 붙여 넣을 프롬프트 출력 (녹화·업로드 안내)")
+    s.set_defaults(func=cmd_agent)
 
     s = sub.add_parser("edit", parents=[common, auth], help="글 수정 (준 항목만 바뀜)")
     s.add_argument("id", type=int)
@@ -248,6 +282,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("out", nargs="?", default="shots", help="저장 폴더 (기본 ./shots)")
     s.add_argument("--prefix", default="")
     s.set_defaults(func=cmd_dev_shots)
+    s = dev.add_parser("record", help="Playwright로 페이지를 둘러보며 영상(webm) 녹화")
+    s.add_argument("target", nargs="?", help="녹화할 주소 (기본: 게시판)")
+    s.add_argument("-o", "--output", default="demo.webm")
+    s.add_argument("--mobile", action="store_true", help="모바일 화면(375x812)으로 녹화")
+    s.add_argument("--seconds", type=int, default=30, help="대략 길이 (기본 30초)")
+    s.set_defaults(func=cmd_dev_record, url=None, json=False)
     s = dev.add_parser("deploy", help="Render 배포 후 완료까지 대기 (RENDER_SERVICE_ID 필요)")
     s.set_defaults(func=cmd_dev_deploy, url=None, json=False)
     return p
