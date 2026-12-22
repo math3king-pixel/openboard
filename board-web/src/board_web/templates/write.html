@@ -18,6 +18,14 @@
     <input name="title" class="grow" placeholder="제목을 입력하세요" required maxlength="200" value="{{ post.title if post else '' }}">
   </div>
   <textarea name="content" rows="16" placeholder="내용을 입력하세요" required>{{ post.content if post else '' }}</textarea>
+  {% set links = post.links if post and post.links else [] %}
+  {% set demo = (links | selectattr('kind', 'equalto', 'demo') | first) %}
+  {% set repo = (links | selectattr('kind', 'equalto', 'repo') | first) %}
+  <div class="row-form">
+    <input type="url" name="demo_url" placeholder="데모·배포 주소 (선택, https://...)" maxlength="500" value="{{ demo.url if demo and demo.url else '' }}">
+    <input type="url" name="repo_url" placeholder="GitHub 저장소 주소 (선택)" maxlength="500" value="{{ repo.url if repo and repo.url else '' }}">
+  </div>
+  <input name="tags" class="full" placeholder="태그 (쉼표로 구분, 예: python, fastapi, 게임)" maxlength="200" value="{{ (post.tags | join(', ')) if post and post.tags else '' }}">
   {% if password is not defined %}
   <label class="file-field">영상 첨부 <span class="muted small">(선택 · mp4·webm · 50MB 이하)</span>
     <input type="file" name="video" accept="video/mp4,video/webm">

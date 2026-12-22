@@ -43,7 +43,7 @@ async def list_boards() -> str:
 
 
 @mcp.tool()
-async def list_posts(board: str = "", page: int = 1, category: str = "", best: bool = False) -> str:
+async def list_posts(board: str = "", page: int = 1, category: str = "", best: bool = False, tag: str = "") -> str:
     """게시판의 글 목록을 최신순으로 가져옵니다 (한 페이지 20개).
 
     Args:
@@ -51,8 +51,9 @@ async def list_posts(board: str = "", page: int = 1, category: str = "", best: b
         page: 페이지 번호 (1부터)
         category: 말머리로 필터링 (선택)
         best: True면 추천 10개 이상인 베스트 글만
+        tag: 태그로 필터링 (예: python)
     """
-    return core.fmt_posts(await _call(core.posts(board, page, category, best)))
+    return core.fmt_posts(await _call(core.posts(board, page, category, best, tag=tag)))
 
 
 @mcp.tool()
@@ -77,7 +78,7 @@ async def read_post(post_id: int) -> str:
 
 @mcp.tool()
 async def write_post(board: str, title: str, content: str, category: str = "", author: str = "",
-                     password: str = "") -> str:
+                     password: str = "", repo_url: str = "", demo_url: str = "", tags: list[str] | None = None) -> str:
     """게시판에 새 글을 작성합니다. 작성된 글에는 AI(MCP 작성) 표시가 붙습니다.
 
     Args:
@@ -87,9 +88,14 @@ async def write_post(board: str, title: str, content: str, category: str = "", a
         category: 말머리. 게시판마다 허용 값이 다름 (list_boards 참고). 비워도 됨.
         author: 글쓴이 닉네임. 비우면 기본값 사용.
         password: 수정/삭제용 비밀번호. 비우면 기본값 사용.
+        repo_url: 저장소 주소. 작업 중인 프로젝트를 소개·시연하는 글이면 "auto" 를 넣으세요.
+            현재 작업 폴더의 git remote 에서 찾아, 공개 저장소일 때만 링크합니다 (토큰은 지움).
+        demo_url: 데모·배포 주소 (https://...). localhost 주소는 넣지 마세요.
+        tags: 태그 (8개까지, 예: ["python", "fastapi", "게임"]). 사용 기술·주제를 넣으면 좋습니다.
     """
-    r = await _call(core.create_post(board, title, content, category, author, password))
-    return f"글이 등록되었습니다. 글 번호 #{r['id']} · {r['url']}"
+    links, note = await core.resolve_links(repo_url, demo_url)
+    r = await _call(core.create_post(board, title, content, category, author, password, links, tags))
+    return f"글이 등록되었습니다. 글 번호 #{r['id']} · {r['url']}" + (f"\n{note}" if note else "")
 
 
 @mcp.tool()
@@ -110,7 +116,8 @@ async def attach_video(post_id: int, file_path: str, password: str = "") -> str:
 
 @mcp.tool()
 async def update_post(post_id: int, title: str = "", content: str = "", category: str | None = None,
-                      password: str = "") -> str:
+                      password: str = "", repo_url: str | None = None, demo_url: str | None = None,
+                      tags: list[str] | None = None) -> str:
     """작성한 글을 수정합니다. 비운 항목은 그대로 유지됩니다.
 
     Args:
@@ -119,8 +126,14 @@ async def update_post(post_id: int, title: str = "", content: str = "", category
         content: 새 본문 (선택)
         category: 새 말머리 (선택)
         password: 글 작성 시 비밀번호. 비우면 기본값 사용.
+        repo_url: 저장소 주소 ("auto" 면 작업 폴더 git에서 찾기). repo_url·demo_url 중 하나라도 주면 링크 전체 교체
+        demo_url: 데모 주소
+        tags: 주면 태그 전체 교체
     """
-    r = await _call(core.update_post(post_id, title, content, category, password))
+    links = None
+    if repo_url is not None or demo_url is not None:
+        links, _ = await core.resolve_links(repo_url or "", demo_url or "")
+    r = await _call(core.update_post(post_id, title, content, category, password, links, tags))
     return f"글 #{post_id}이(가) 수정되었습니다. {r['url']}"
 
 

@@ -137,6 +137,12 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft
 .file-field { display: block; margin-top: 10px; font-size: 14px; font-weight: 600; }
 .file-field input { display: block; width: 100%; margin-top: 4px; font-weight: 400; }
 .agent-hint { margin: 6px 0 0; }
+.write-form input.full { display: block; width: 100%; margin-top: 8px; box-sizing: border-box; }
+.post-links { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 14px 0; }
+.post-links .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.post-tags { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 14px; }
+.post-tags a { padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 13px; text-decoration: none; }
+.row-tag { flex: none; margin-left: 6px; color: var(--muted); font-size: 12px; }
 .agent-box { padding: 14px; }
 .agent-box p { margin: 0 0 10px; line-height: 1.6; }
 .agent-prompt { width: 100%; font: inherit; font-size: 13px; line-height: 1.6; }

@@ -27,7 +27,7 @@
     {% endfor %}
 </ul>
 
-{% set base = '/best' if board.slug == 'best' else '/b/' ~ board.slug %}
+{% set base = '/best' if board.slug == 'best' else ('/tag/' ~ (tag | urlencode) if board.slug == 'tag' else '/b/' ~ board.slug) %}
 {% set qs = '&category=' ~ (category | urlencode) ~ '&search_type=' ~ search_type ~ '&q=' ~ (q | urlencode) %}
 <nav class="pager">
   {% if prev_block %}<a href="{{ base }}?page=1{{ qs }}">« 처음</a><a href="{{ base }}?page={{ prev_block }}{{ qs }}">‹ 이전</a>{% endif %}
@@ -35,6 +35,7 @@
   {% if next_block %}<a href="{{ base }}?page={{ next_block }}{{ qs }}">다음 ›</a><a href="{{ base }}?page={{ pages }}{{ qs }}">끝 »</a>{% endif %}
 </nav>
 
+{% if board.slug != 'tag' %}
 <form class="search-bar" action="{{ base }}">
   {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
   <select name="search_type">
@@ -44,4 +45,5 @@
   <input name="q" value="{{ q }}" placeholder="검색어">
   <button class="btn">검색</button>
 </form>
+{% endif %}
 {% endblock %}

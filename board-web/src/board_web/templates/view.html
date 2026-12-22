@@ -18,7 +18,15 @@
   {% if post.video %}
   <div class="post-video"><video controls playsinline preload="metadata" src="{{ post.video.url }}" type="{{ post.video.mime }}"></video></div>
   {% endif %}
+  {% if post.links %}
+  <div class="post-links">
+    {% for l in post.links %}<a class="btn{{ ' btn-primary' if l.kind == 'demo' }}" href="{{ l.url }}" target="_blank" rel="noopener noreferrer nofollow ugc" title="{{ l.url }}">{{ l | link_label }}</a>{% endfor %}
+  </div>
+  {% endif %}
   <div class="post-body">{{ post.content }}</div>
+  {% if post.tags %}
+  <div class="post-tags">{% for t in post.tags %}<a href="/tag/{{ t | urlencode }}">#{{ t }}</a>{% endfor %}</div>
+  {% endif %}
 
   <form id="vote" class="vote" method="post" action="/p/{{ post.id }}/vote">
     <button name="kind" value="like" class="vote-btn like {{ 'done' if liked == 'likes' }}" {{ 'disabled' if liked }}><b>{{ post.likes }}</b>추천</button>

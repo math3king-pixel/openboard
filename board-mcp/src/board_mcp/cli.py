@@ -72,7 +72,7 @@ def cmd_boards(args):
 
 
 def cmd_list(args):
-    data = asyncio.run(core.posts(args.board, args.page, args.category, args.best))
+    data = asyncio.run(core.posts(args.board, args.page, args.category, args.best, tag=args.tag))
     _out(args, data, core.fmt_posts(data))
 
 
@@ -86,9 +86,17 @@ def cmd_read(args):
     _out(args, data, core.fmt_post(data))
 
 
+def _tags(values: list[str] | None) -> list[str] | None:
+    return None if values is None else [t.strip() for t in ",".join(values).split(",") if t.strip()]
+
+
 def cmd_write(args):
     body = _read_body(args.content, args.file)
-    data = asyncio.run(core.create_post(args.board, args.title, body, args.category, args.author, args.password))
+    links, note = asyncio.run(core.resolve_links(args.repo or "", args.demo or ""))
+    if note:
+        print(note, file=sys.stderr)
+    data = asyncio.run(core.create_post(args.board, args.title, body, args.category, args.author, args.password,
+                                        links, _tags(args.tag)))
     msg = f"글이 등록되었습니다. #{data['id']} {data['url']}"
     if args.video:
         try:
@@ -112,9 +120,15 @@ def cmd_agent(args):
 
 def cmd_edit(args):
     body = _read_body(args.content, args.file)
-    if not (args.title or body or args.category is not None):
-        sys.exit("바꿀 내용이 없습니다. -t, -c/-f, --category 중 하나 이상을 주세요.")
-    data = asyncio.run(core.update_post(args.id, args.title or "", body, args.category, args.password))
+    links = None
+    if args.repo is not None or args.demo is not None:
+        links, note = asyncio.run(core.resolve_links(args.repo or "", args.demo or ""))
+        if note:
+            print(note, file=sys.stderr)
+    tags = _tags(args.tag)
+    if not (args.title or body or args.category is not None or links is not None or tags is not None):
+        sys.exit("바꿀 내용이 없습니다. -t, -c/-f, --category, --repo/--demo, --tag 중 하나 이상을 주세요.")
+    data = asyncio.run(core.update_post(args.id, args.title or "", body, args.category, args.password, links, tags))
     _out(args, data, f"글 #{args.id}이(가) 수정되었습니다. {data['url']}")
 
 
@@ -218,6 +232,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--category", default="", help="말머리")
     s.add_argument("--page", type=int, default=1)
     s.add_argument("--best", action="store_true", help="추천 10개 이상만")
+    s.add_argument("--tag", default="", help="태그로 필터링")
     s.set_defaults(func=cmd_list)
 
     s = sub.add_parser("search", parents=[common], help="글 검색")
@@ -240,6 +255,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--category", default="")
     s.add_argument("-a", "--author", default="")
     s.add_argument("--video", help="함께 첨부할 영상 파일 (mp4·webm, 50MB 이하)")
+    s.add_argument("--repo", help="저장소 주소. auto = 현재 폴더의 git remote에서 찾기 (공개 저장소만)")
+    s.add_argument("--demo", help="데모·배포 주소")
+    s.add_argument("--tag", action="append", help="태그 (여러 번 또는 쉼표로 구분)")
     s.set_defaults(func=cmd_write)
 
     s = sub.add_parser("video", parents=[common, auth], help="글에 영상 첨부 (글 하나에 1개)")
@@ -257,6 +275,9 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("-c", "--content")
     g.add_argument("-f", "--file")
     s.add_argument("--category")
+    s.add_argument("--repo", help="저장소 주소 (auto 가능). --repo/--demo 를 주면 링크 전체 교체")
+    s.add_argument("--demo")
+    s.add_argument("--tag", action="append", help="주면 태그 전체 교체")
     s.set_defaults(func=cmd_edit)
 
     s = sub.add_parser("delete", parents=[common, auth], help="글 삭제")

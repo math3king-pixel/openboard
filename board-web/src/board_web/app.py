@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import math
 import os
+import re
 import uuid
+from urllib.parse import urlparse
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -66,10 +68,10 @@ def get_board(slug: str) -> dict:
 
 
 def list_posts(board: str | None, page: int = 1, category: str = "", search_type: str = "title_content",
-               q: str = "", best: bool = False) -> dict:
+               q: str = "", best: bool = False, tag: str = "") -> dict:
     page = max(page, 1)
     data = db.rpc("board_list_posts", p_board=board, p_category=category, p_search_type=search_type,
-                  p_q=q, p_best=best, p_page=page, p_page_size=PAGE_SIZE)
+                  p_q=q, p_best=best, p_page=page, p_page_size=PAGE_SIZE, p_tag=tag)
     pages = max(1, math.ceil(data["total"] / PAGE_SIZE))
     block_start = (page - 1) // 10 * 10 + 1
     return {
@@ -128,6 +130,64 @@ def delete_post(post_id: int, password: str) -> str:
     if video:  # 글이 지워지면 연결이 사라져 파일을 지울 수 있게 됨
         db.delete_video_file(video["path"])
     return board
+
+
+URL_RE = re.compile(r'^https?://[^\s<>"]+$')
+TAG_RE = re.compile(r"^[0-9a-z가-힣+#._ -]{1,20}$")
+REPO_HOSTS = {"github.com": "GitHub", "gitlab.com": "GitLab", "bitbucket.org": "Bitbucket", "codeberg.org": "Codeberg"}
+
+
+def clean_links(links: list[dict]) -> list[dict]:
+    """링크 검사 (서버). http(s) 주소만, 5개까지. DB 함수가 한 번 더 검사한다."""
+    out = []
+    for link in links:
+        url = (link.get("url") or "").strip()
+        if not url:
+            continue
+        kind = link.get("kind") or "link"
+        if kind not in ("demo", "repo", "link"):
+            raise HTTPException(400, "링크 종류는 demo, repo, link 중 하나여야 합니다.")
+        if len(url) > 500 or not URL_RE.match(url) or not urlparse(url).netloc:
+            raise HTTPException(400, "http:// 또는 https:// 로 시작하는 주소만 링크할 수 있습니다.")
+        out.append({"kind": kind, "url": url})
+    if len(out) > 5:
+        raise HTTPException(400, "링크는 5개까지 붙일 수 있습니다.")
+    return out
+
+
+def clean_tags(tags: list[str] | str) -> list[str]:
+    if isinstance(tags, str):
+        tags = re.split(r"[,\n]", tags)
+    out = []
+    for t in tags:
+        t = t.strip().lstrip("#").strip().lower()
+        if not t or t in out:
+            continue
+        if not TAG_RE.match(t):
+            raise HTTPException(400, f"태그는 20자 이하의 글자·숫자·+#._- 만 쓸 수 있습니다: {t[:30]}")
+        out.append(t)
+    if len(out) > 8:
+        raise HTTPException(400, "태그는 8개까지 붙일 수 있습니다.")
+    return out
+
+
+def form_links(demo_url: str | None, repo_url: str | None) -> list[dict]:
+    return [{"kind": "demo", "url": demo_url or ""}, {"kind": "repo", "url": repo_url or ""}]
+
+
+def set_meta(post_id: int, password: str, links: list[dict], tags: list[str]) -> dict:
+    verify_post_password(post_id, password)
+    return db.rpc("board_set_post_meta", p_id=post_id, p_password=password, p_links=links, p_tags=tags)
+
+
+def link_label(link: dict) -> str:
+    host = urlparse(link["url"]).netloc.lower().removeprefix("www.")
+    if link["kind"] == "repo" or host in REPO_HOSTS:
+        return REPO_HOSTS.get(host, "저장소")
+    return "데모 열기" if link["kind"] == "demo" else host
+
+
+templates.env.filters["link_label"] = link_label
 
 
 def check_video(data: bytes) -> tuple[str, str]:
@@ -221,26 +281,44 @@ def write_form(request: Request, slug: str):
 @app.post("/b/{slug}/write")
 async def write_submit(request: Request, slug: str, title: str = Form(""), content: str = Form(""),
                        author: str = Form(""), password: str = Form(""), category: str = Form(""),
+                       demo_url: str = Form(""), repo_url: str = Form(""), tags: str = Form(""),
                        video: UploadFile | None = File(None)):
     try:
         data = await read_upload(video)
         if data:
             check_video(data)  # 글을 만들기 전에 먼저 검사
+        links, tag_list = clean_links(form_links(demo_url, repo_url)), clean_tags(tags)
         post_id = create_post(slug, category, title, content, author, password)
-        if data:
-            try:
+        try:
+            if links or tag_list:
+                set_meta(post_id, password, links, tag_list)
+            if data:
                 attach_video(post_id, password, data)
-            except HTTPException:
-                delete_post(post_id, password)  # 영상이 실패하면 글도 남기지 않음
-                raise
+        except HTTPException:
+            delete_post(post_id, password)  # 링크·영상이 실패하면 글도 남기지 않음
+            raise
     except HTTPException as e:
-        form = {"title": title, "content": content, "author": author, "category": category}
+        form = {"title": title, "content": content, "author": author, "category": category,
+                "links": form_links(demo_url, repo_url), "tags": [tags] if tags else []}
         return templates.TemplateResponse(
             request, "write.html",
             page_context(request, board=get_board(slug), post=form, error=e.detail),
             status_code=e.status_code,
         )
     return RedirectResponse(f"/p/{post_id}", status_code=303)
+
+
+@app.get("/tag/{tag}", response_class=HTMLResponse)
+def tag_list(request: Request, tag: str, page: int = 1):
+    tag = tag.strip().lstrip("#").lower()
+    board = {"slug": "tag", "name": f"#{tag}", "description": f"'{tag}' 태그가 붙은 글입니다.",
+             "category_list": [], "writable": False}
+    data = list_posts(None, page, tag=tag)
+    return templates.TemplateResponse(
+        request, "list.html",
+        page_context(request, board=board, notices=[], category="", search_type="title_content", q="",
+                     show_board=True, tag=tag, **data),
+    )
 
 
 @app.get("/p/{post_id}", response_class=HTMLResponse)
@@ -283,7 +361,8 @@ def edit_check(request: Request, post_id: int, action: str = "edit"):
 @app.post("/p/{post_id}/edit", response_class=HTMLResponse)
 def edit_post(request: Request, post_id: int, password: str = Form(""), action: str = Form("edit"),
               title: str | None = Form(None), content: str | None = Form(None),
-              category: str | None = Form(None)):
+              category: str | None = Form(None), demo_url: str | None = Form(None),
+              repo_url: str | None = Form(None), tags: str | None = Form(None)):
     post = fetch_post(post_id)
     board = get_board(post["board"])
     try:
@@ -296,7 +375,13 @@ def edit_post(request: Request, post_id: int, password: str = Form(""), action: 
                 request, "write.html",
                 page_context(request, board=board, post=post, error=None, password=password),
             )
+        links = clean_links(form_links(demo_url, repo_url))
+        tag_list = clean_tags(tags or "")
         update_post(post_id, password, title, content, category)
+        # 폼의 데모·저장소 칸이 바뀐 링크만 교체하고, 그 밖의 링크(API로 단 것)는 유지
+        firsts = {k: next((l for l in post["links"] if l["kind"] == k), None) for k in ("demo", "repo")}
+        others = [l for l in post["links"] if l is not firsts.get(l["kind"])]
+        set_meta(post_id, password, links + others, tag_list)
     except HTTPException as e:
         return templates.TemplateResponse(
             request, "password.html",
@@ -373,6 +458,11 @@ def require_key(x_api_key: str | None) -> None:
         raise HTTPException(401, "API 키가 올바르지 않습니다.")
 
 
+class LinkIn(BaseModel):
+    kind: str = Field("link", description="demo(데모·배포 주소), repo(GitHub 등 저장소), link(기타)")
+    url: str
+
+
 class PostIn(BaseModel):
     board: str = Field(description="게시판 slug (free, qna, info, humor)")
     title: str
@@ -380,6 +470,8 @@ class PostIn(BaseModel):
     author: str = "AI 어시스턴트"
     password: str
     category: str = ""
+    links: list[LinkIn] = Field(default_factory=list, description="데모·저장소 등 링크 (5개까지)")
+    tags: list[str] = Field(default_factory=list, description="태그 (8개까지, 예: python, fastapi)")
 
 
 class PostPatch(BaseModel):
@@ -387,6 +479,8 @@ class PostPatch(BaseModel):
     title: str | None = None
     content: str | None = None
     category: str | None = None
+    links: list[LinkIn] | None = Field(None, description="주면 링크 전체를 교체")
+    tags: list[str] | None = Field(None, description="주면 태그 전체를 교체")
 
 
 class PasswordIn(BaseModel):
@@ -410,10 +504,10 @@ def api_boards():
 
 @app.get("/api/posts")
 def api_posts(board: str | None = None, page: int = 1, category: str = "",
-              search_type: str = "title_content", q: str = "", best: bool = False):
+              search_type: str = "title_content", q: str = "", best: bool = False, tag: str = ""):
     if board:
         get_board(board)
-    data = list_posts(board, page, category, search_type, q, best)
+    data = list_posts(board, page, category, search_type, q, best, tag)
     return {k: data[k] for k in ("posts", "total", "page", "pages")}
 
 
@@ -427,15 +521,29 @@ def api_post(request: Request, post_id: int):
 @app.post("/api/posts", status_code=201)
 def api_create_post(request: Request, body: PostIn, x_api_key: str | None = Header(None)):
     require_key(x_api_key)
+    links = clean_links([link.model_dump() for link in body.links])
+    tags = clean_tags(body.tags)
     post_id = create_post(body.board, body.category, body.title, body.content, body.author,
                           body.password, via="mcp")
+    if links or tags:
+        try:
+            set_meta(post_id, body.password, links, tags)
+        except HTTPException:
+            delete_post(post_id, body.password)
+            raise
     return {"id": post_id, "url": str(request.url_for("view_post", post_id=post_id))}
 
 
 @app.patch("/api/posts/{post_id}")
 def api_update_post(request: Request, post_id: int, body: PostPatch, x_api_key: str | None = Header(None)):
     require_key(x_api_key)
+    links = None if body.links is None else clean_links([link.model_dump() for link in body.links])
+    tags = None if body.tags is None else clean_tags(body.tags)
     update_post(post_id, body.password, body.title, body.content, body.category)
+    if links is not None or tags is not None:
+        cur = fetch_post(post_id)
+        set_meta(post_id, body.password, cur["links"] if links is None else links,
+                 cur["tags"] if tags is None else tags)
     return {"id": post_id, "url": str(request.url_for("view_post", post_id=post_id))}
 
 
