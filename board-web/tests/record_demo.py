@@ -56,6 +56,8 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         page.goto(href, wait_until="networkidle")
         page.wait_for_timeout(900)
         tour(page, min(end, time.time() + 8))
+    # 한 화면짜리 페이지(게임·애니메이션)도 정한 시간만큼 녹화
+    page.wait_for_timeout(max(0, end - time.time()) * 1000)
     video = page.video
     ctx.close()
     browser.close()
