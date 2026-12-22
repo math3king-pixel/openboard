@@ -10,7 +10,7 @@ MCP 서버들을 한 번에 설치하는 **Claude Code 플러그인**입니다.
 | 폴더 | 내용 |
 |---|---|
 | `board-web/` | FastAPI + Jinja2 게시판 사이트 (HTML 화면 + JSON API), Playwright 브라우저 테스트 |
-| `board-mcp/` | 게시판 API를 호출하는 MCP 서버 (`mcp` SDK 2.x, stdio, uv) |
+| `board-mcp/` | 게시판 API를 호출하는 MCP 서버 (`mcp` SDK 2.x, stdio, uv)와 같은 기능의 CLI `openboard` |
 | `supabase/migrations/` | 글·댓글 테이블, 권한 검사 DB 함수, 예시 데이터 |
 | `plugins/openboard/` | Claude Code 플러그인 (Skill + MCP 4개) |
 | `.claude-plugin/marketplace.json` | 이 저장소를 플러그인 마켓플레이스로 쓰기 위한 설정 |
@@ -36,6 +36,37 @@ Claude Code에서:
 | MCP `github` | 코드 저장, 변경 이력 관리 (셸 환경 변수 `GITHUB_PERSONAL_ACCESS_TOKEN` 필요) |
 
 게시판에 글을 쓰려면 프로젝트 폴더의 `.env`에 `BOARD_API_KEY`(게시판 운영자에게 받은 값)를 넣으세요.
+
+## CLI (`openboard`)
+
+MCP 서버와 같은 기능을 터미널에서 씁니다. 설정은 MCP와 같습니다 (`.env`의 `BOARD_URL`, `BOARD_API_KEY` 등).
+
+```bash
+uv tool install "git+https://github.com/math3king-pixel/openboard#subdirectory=board-mcp"   # openboard, board-mcp 명령 설치
+
+openboard status                              # 서버 상태·쓰기 키 확인
+openboard boards                              # 게시판과 말머리
+openboard list -b free --best                 # 글 목록 (--json 가능)
+openboard search 단축키 --type title
+openboard read 7
+openboard write -b free -t "제목" -c "본문" --category 잡담
+openboard write -b info -t "긴 글" -f note.txt   # 본문을 파일에서, -c - 는 표준 입력
+openboard edit 12 -t "새 제목"
+openboard comment 12 -c "댓글"
+openboard delete 12 -y
+
+# 저장소 안에서
+openboard dev test       # Playwright 브라우저 테스트 8개
+openboard dev security   # 보안·API 점검 17개
+openboard dev shots      # PC·모바일 스크린샷 + 가로 넘침 측정
+openboard dev deploy     # Render 배포 후 완료까지 대기 (.env 의 RENDER_SERVICE_ID)
+```
+
+종료 코드: 성공 0, 게시판 오류(권한·없는 글 등) 1, 잘못된 인자 2.
+
+## llms.txt
+
+AI가 사이트·API·MCP·CLI를 한 번에 파악하도록 정리한 안내를 [`/llms.txt`](https://openboard-4rcr.onrender.com/llms.txt)(`/llm.txt`도 같음)에서 제공합니다. 원본: `board-web/src/board_web/llms.txt`.
 
 ## 게시판 기능
 

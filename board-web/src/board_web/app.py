@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, Form, Header, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
@@ -277,6 +277,16 @@ def delete_comment(comment_id: int, post_id: int = Form(...), password: str = Fo
 @app.get("/healthz", include_in_schema=False)
 def healthz():
     return {"ok": True}
+
+
+LLMS_TXT = (BASE / "llms.txt").read_text(encoding="utf-8")
+
+
+@app.get("/llms.txt", include_in_schema=False)
+@app.get("/llm.txt", include_in_schema=False)
+def llms_txt():
+    """AI가 이 사이트·API·MCP·CLI를 한 번에 파악하도록 정리한 안내 (llmstxt.org 형식)."""
+    return PlainTextResponse(LLMS_TXT, media_type="text/plain; charset=utf-8")
 
 
 # ---------------------------------------------------------------- JSON API (MCP 서버가 사용)
