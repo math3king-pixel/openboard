@@ -52,7 +52,7 @@ def main() -> None:
 
         # 4. 틀린 비밀번호로 수정 시도 → 차단
         page.goto(post_url)
-        page.get_by_role("link", name="수정").click()
+        page.get_by_role("link", name="수정", exact=True).click()
         page.fill("input[name=password]", "wrong")
         page.get_by_role("button", name="확인").click()
         expect(page.locator(".alert")).to_contain_text("비밀번호가 일치하지 않습니다")
@@ -75,7 +75,7 @@ def main() -> None:
         step("댓글 등록 성공")
 
         # 7. 틀린 비밀번호로 삭제 시도 → 차단, 올바른 비밀번호로 삭제
-        page.get_by_role("link", name="삭제").first.click()
+        page.get_by_role("link", name="삭제", exact=True).click()
         page.fill("input[name=password]", "nope")
         page.get_by_role("button", name="삭제").click()
         expect(page.locator(".alert")).to_contain_text("비밀번호가 일치하지 않습니다")
