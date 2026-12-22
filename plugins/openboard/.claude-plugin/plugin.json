@@ -1,6 +1,6 @@
 {
   "name": "openboard",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "게시판 제작 규칙(Skill)과 게시판 글쓰기·Supabase·Playwright·GitHub MCP 서버를 함께 배포하는 플러그인",
   "author": { "name": "math3king-pixel" },
   "repository": "https://github.com/math3king-pixel/openboard",
