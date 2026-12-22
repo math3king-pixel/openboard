@@ -3,8 +3,8 @@
 게시판 웹 서버(board-web)의 JSON API를 호출해서 AI 어시스턴트가
 글 목록 조회·검색·읽기·작성·수정·삭제·댓글 작성을 할 수 있게 해 줍니다.
 
-환경 변수
-  BOARD_URL      게시판 주소 (기본 http://127.0.0.1:8000)
+환경 변수 (실행 폴더나 그 상위 폴더의 .env 에서도 읽음)
+  BOARD_URL      게시판 주소 (기본: 배포된 https://openboard-4rcr.onrender.com)
   BOARD_API_KEY  게시판 서버에 BOARD_API_KEY를 설정했다면 같은 값
   BOARD_AUTHOR   기본 글쓴이 닉네임 (기본 "AI 어시스턴트")
   BOARD_PASSWORD 기본 글 비밀번호 (기본 "mcp1234") — 수정/삭제 시 사용
@@ -20,7 +20,26 @@ import httpx
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
-BOARD_URL = os.environ.get("BOARD_URL", "http://127.0.0.1:8000").rstrip("/")
+from pathlib import Path
+
+
+def _load_env_file() -> None:
+    """가장 가까운 .env 를 읽는다. 이미 값이 있는 환경 변수는 덮어쓰지 않는다."""
+    for folder in (Path.cwd(), *Path.cwd().parents):
+        env = folder / ".env"
+        if env.is_file():
+            for line in env.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    key, value = (part.strip() for part in line.split("=", 1))
+                    if not os.environ.get(key):
+                        os.environ[key] = value.strip('"').strip("'")
+            return
+
+
+_load_env_file()
+
+BOARD_URL = os.environ.get("BOARD_URL", "https://openboard-4rcr.onrender.com").rstrip("/")
 API_KEY = os.environ.get("BOARD_API_KEY", "")
 DEFAULT_AUTHOR = os.environ.get("BOARD_AUTHOR", "AI 어시스턴트")
 DEFAULT_PASSWORD = os.environ.get("BOARD_PASSWORD", "mcp1234")

@@ -1,12 +1,10 @@
-"""게시판 웹 서버 (HTML 화면 + JSON API)."""
+"""게시판 웹 서버 (HTML 화면 + JSON API). 데이터는 Supabase에 저장된다."""
 
 from __future__ import annotations
 
 import math
 import os
-import sqlite3
-from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, Form, Header, HTTPException, Request
@@ -19,25 +17,22 @@ from . import db
 
 BASE = Path(__file__).parent
 PAGE_SIZE = 20
-BEST_LIKES = 10  # 추천 수가 이 이상이면 베스트
+BEST_LIKES = 10  # 추천 수가 이 이상이면 베스트 (DB 함수와 같은 값)
+KST = timezone(timedelta(hours=9))
 
-
-@asynccontextmanager
-async def lifespan(_app: FastAPI):
-    db.init_db()
-    yield
-
-
-app = FastAPI(title="오픈보드", docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=lifespan)
+app = FastAPI(title="오픈보드", docs_url="/api/docs", openapi_url="/api/openapi.json")
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 templates = Jinja2Templates(directory=BASE / "templates")
 
 
 # ---------------------------------------------------------------- helpers
+def _parse(value: str) -> datetime:
+    return datetime.fromisoformat(value).replace(tzinfo=KST)
+
+
 def short_date(value: str) -> str:
     """오늘 글은 HH:MM, 올해 글은 MM-DD, 그 외 YY-MM-DD (국내 게시판 관례)."""
-    dt = datetime.fromisoformat(value)
-    now = datetime.now()
+    dt, now = _parse(value), datetime.now(KST)
     if dt.date() == now.date():
         return dt.strftime("%H:%M")
     if dt.year == now.year:
@@ -45,18 +40,21 @@ def short_date(value: str) -> str:
     return dt.strftime("%y-%m-%d")
 
 
+def full_date(value: str | None) -> str:
+    return value.replace("T", " ") if value else ""
+
+
 def is_new(value: str) -> bool:
-    return (datetime.now() - datetime.fromisoformat(value)).total_seconds() < 24 * 3600
+    return (datetime.now(KST) - _parse(value)).total_seconds() < 24 * 3600
 
 
 templates.env.filters["short_date"] = short_date
+templates.env.filters["full_date"] = full_date
 templates.env.tests["new"] = is_new
 
 
 def get_boards() -> list[dict]:
-    with db.connect() as conn:
-        rows = conn.execute("SELECT * FROM boards ORDER BY sort").fetchall()
-    return [dict(r) | {"category_list": r["categories"].split(",")} for r in rows]
+    return [b | {"category_list": b["categories"]} for b in db.boards()]
 
 
 def get_board(slug: str) -> dict:
@@ -66,54 +64,16 @@ def get_board(slug: str) -> dict:
     raise HTTPException(404, "존재하지 않는 게시판입니다.")
 
 
-POST_COLUMNS = """
-    p.id, p.board, p.category, p.title, p.author, p.is_notice, p.via, p.views, p.likes,
-    p.dislikes, p.created_at,
-    (SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id) AS comment_count
-"""
-
-SEARCH_FIELDS = {
-    "title": "p.title LIKE :q",
-    "content": "p.content LIKE :q",
-    "title_content": "(p.title LIKE :q OR p.content LIKE :q)",
-    "author": "p.author LIKE :q",
-}
-
-
-def list_posts(
-    board: str | None,
-    page: int = 1,
-    category: str = "",
-    search_type: str = "title_content",
-    q: str = "",
-    best: bool = False,
-) -> dict:
-    where, params = ["p.is_notice = 0"], {}
-    if board:
-        where.append("p.board = :board")
-        params["board"] = board
-    if category:
-        where.append("p.category = :category")
-        params["category"] = category
-    if q:
-        where.append(SEARCH_FIELDS.get(search_type, SEARCH_FIELDS["title_content"]))
-        params["q"] = f"%{q}%"
-    if best:
-        where.append(f"p.likes >= {BEST_LIKES}")
-    clause = " AND ".join(where)
+def list_posts(board: str | None, page: int = 1, category: str = "", search_type: str = "title_content",
+               q: str = "", best: bool = False) -> dict:
     page = max(page, 1)
-    with db.connect() as conn:
-        total = conn.execute(f"SELECT COUNT(*) FROM posts p WHERE {clause}", params).fetchone()[0]
-        rows = conn.execute(
-            f"SELECT {POST_COLUMNS}, b.name AS board_name FROM posts p JOIN boards b ON b.slug = p.board "
-            f"WHERE {clause} ORDER BY p.id DESC LIMIT :limit OFFSET :offset",
-            params | {"limit": PAGE_SIZE, "offset": (page - 1) * PAGE_SIZE},
-        ).fetchall()
-    pages = max(1, math.ceil(total / PAGE_SIZE))
+    data = db.rpc("board_list_posts", p_board=board, p_category=category, p_search_type=search_type,
+                  p_q=q, p_best=best, p_page=page, p_page_size=PAGE_SIZE)
+    pages = max(1, math.ceil(data["total"] / PAGE_SIZE))
     block_start = (page - 1) // 10 * 10 + 1
     return {
-        "posts": [dict(r) for r in rows],
-        "total": total,
+        "posts": data["posts"],
+        "total": data["total"],
         "page": page,
         "pages": pages,
         "page_range": list(range(block_start, min(block_start + 9, pages) + 1)),
@@ -123,92 +83,50 @@ def list_posts(
 
 
 def list_notices(board: str | None) -> list[dict]:
-    with db.connect() as conn:
-        rows = conn.execute(
-            f"SELECT {POST_COLUMNS} FROM posts p WHERE p.is_notice = 1 "
-            "AND (:board IS NULL OR p.board = :board OR p.board = 'notice') ORDER BY p.id DESC LIMIT 5",
-            {"board": board},
-        ).fetchall()
-    return [dict(r) for r in rows]
+    return db.rpc("board_list_posts", p_board=board, p_notice=True, p_page_size=5)["posts"]
 
 
-def fetch_post(post_id: int) -> dict:
-    with db.connect() as conn:
-        row = conn.execute("SELECT * FROM posts WHERE id = ?", (post_id,)).fetchone()
-        if not row:
-            raise HTTPException(404, "존재하지 않는 글입니다.")
-        comments = conn.execute(
-            "SELECT id, author, content, via, created_at FROM comments WHERE post_id = ? ORDER BY id",
-            (post_id,),
-        ).fetchall()
-    post = dict(row)
-    post.pop("password_hash")
-    post["comments"] = [dict(c) for c in comments]
-    return post
+def fetch_post(post_id: int, count_view: bool = False) -> dict:
+    return db.rpc("board_get_post", p_id=post_id, p_count_view=count_view)
 
 
+# 아래 쓰기 함수들은 서버에서 먼저 검사하고, DB 함수가 한 번 더 검사한다.
 def create_post(board: str, category: str, title: str, content: str, author: str,
                 password: str, via: str = "web") -> int:
     b = get_board(board)
-    title, content, author = title.strip(), content.strip(), author.strip()
-    if not title or not content or not author or not password:
+    if not title.strip() or not content.strip() or not author.strip() or not password:
         raise HTTPException(400, "제목, 내용, 글쓴이, 비밀번호를 모두 입력해 주세요.")
-    if board == "notice":
-        raise HTTPException(403, "공지사항 게시판에는 운영자만 글을 쓸 수 있습니다.")
+    if not b["writable"]:
+        raise HTTPException(403, f"{b['name']} 게시판에는 운영자만 글을 쓸 수 있습니다.")
     if category and category not in b["category_list"]:
         raise HTTPException(400, f"말머리는 {', '.join(b['category_list'])} 중 하나여야 합니다.")
-    with db.connect() as conn:
-        cur = conn.execute(
-            "INSERT INTO posts(board, category, title, content, author, password_hash, via) "
-            "VALUES (?,?,?,?,?,?,?)",
-            (board, category, title[:200], content, author[:30], db.hash_password(password), via),
-        )
-        return cur.lastrowid
+    return db.rpc("board_create_post", p_board=board, p_title=title, p_content=content, p_author=author,
+                  p_password=password, p_category=category, p_via=via)
 
 
-def verify_post_password(post_id: int, password: str) -> sqlite3.Row:
-    with db.connect() as conn:
-        row = conn.execute("SELECT * FROM posts WHERE id = ?", (post_id,)).fetchone()
-    if not row:
-        raise HTTPException(404, "존재하지 않는 글입니다.")
-    if not db.check_password(password, row["password_hash"]):
-        raise HTTPException(403, "비밀번호가 일치하지 않습니다.")
-    return row
+def verify_post_password(post_id: int, password: str) -> None:
+    if not password:
+        raise HTTPException(403, "비밀번호를 입력해 주세요.")
+    db.rpc("board_verify_post_password", p_id=post_id, p_password=password)
 
 
 def update_post(post_id: int, password: str, title: str | None, content: str | None,
                 category: str | None) -> None:
-    row = verify_post_password(post_id, password)
-    with db.connect() as conn:
-        conn.execute(
-            "UPDATE posts SET title = ?, content = ?, category = ?, "
-            "updated_at = datetime('now','localtime') WHERE id = ?",
-            (
-                (title or row["title"]).strip()[:200],
-                (content or row["content"]).strip(),
-                row["category"] if category is None else category,
-                post_id,
-            ),
-        )
+    verify_post_password(post_id, password)
+    db.rpc("board_update_post", p_id=post_id, p_password=password, p_title=title, p_content=content,
+           p_category=category)
 
 
 def delete_post(post_id: int, password: str) -> str:
-    row = verify_post_password(post_id, password)
-    with db.connect() as conn:
-        conn.execute("DELETE FROM posts WHERE id = ?", (post_id,))
-    return row["board"]
+    verify_post_password(post_id, password)
+    return db.rpc("board_delete_post", p_id=post_id, p_password=password)
 
 
 def create_comment(post_id: int, author: str, password: str, content: str, via: str = "web") -> int:
     if not author.strip() or not password or not content.strip():
         raise HTTPException(400, "닉네임, 비밀번호, 내용을 입력해 주세요.")
-    fetch_post(post_id)
-    with db.connect() as conn:
-        cur = conn.execute(
-            "INSERT INTO comments(post_id, author, password_hash, content, via) VALUES (?,?,?,?,?)",
-            (post_id, author.strip()[:30], db.hash_password(password), content.strip(), via),
-        )
-        return cur.lastrowid
+    return db.rpc("board_create_comment", p_post_id=post_id, p_author=author, p_password=password,
+                  p_content=content, p_via=via)
 
 
 def page_context(request: Request, **extra) -> dict:
@@ -218,20 +136,19 @@ def page_context(request: Request, **extra) -> dict:
 # ---------------------------------------------------------------- HTML 화면
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
-    boards = [b for b in get_boards() if b["slug"] != "notice"]
+    boards = [b for b in get_boards() if b["writable"]]
     previews = {b["slug"]: list_posts(b["slug"])["posts"][:6] for b in boards}
     best = list_posts(None, best=True)["posts"][:10]
     return templates.TemplateResponse(
         request, "home.html",
-        page_context(request, previews=previews, best=best, notices=list_notices(None),
-                     preview_boards=boards),
+        page_context(request, previews=previews, best=best, notices=list_notices(None), preview_boards=boards),
     )
 
 
 @app.get("/best", response_class=HTMLResponse)
 def best_board(request: Request, page: int = 1, search_type: str = "title_content", q: str = ""):
     board = {"slug": "best", "name": "베스트", "description": f"추천 {BEST_LIKES}개 이상을 받은 인기글 모음입니다.",
-             "category_list": []}
+             "category_list": [], "writable": False}
     data = list_posts(None, page, "", search_type, q, best=True)
     return templates.TemplateResponse(
         request, "list.html",
@@ -277,27 +194,17 @@ def write_submit(request: Request, slug: str, title: str = Form(""), content: st
 
 @app.get("/p/{post_id}", response_class=HTMLResponse)
 def view_post(request: Request, post_id: int):
-    viewed = request.cookies.get("viewed", "").split(",")
-    if str(post_id) not in viewed:
-        with db.connect() as conn:
-            conn.execute("UPDATE posts SET views = views + 1 WHERE id = ?", (post_id,))
-    post = fetch_post(post_id)
+    viewed = [v for v in request.cookies.get("viewed", "").split(",") if v]
+    first_view = str(post_id) not in viewed
+    post = fetch_post(post_id, count_view=first_view)
     board = get_board(post["board"])
-    with db.connect() as conn:
-        nav = {
-            "prev": conn.execute("SELECT id, title FROM posts WHERE board=? AND id<? ORDER BY id DESC LIMIT 1",
-                                 (post["board"], post_id)).fetchone(),
-            "next": conn.execute("SELECT id, title FROM posts WHERE board=? AND id>? ORDER BY id LIMIT 1",
-                                 (post["board"], post_id)).fetchone(),
-        }
-    below = list_posts(post["board"])
     resp = templates.TemplateResponse(
         request, "view.html",
-        page_context(request, board=board, post=post, nav=nav, liked=request.cookies.get(f"vote_{post_id}"),
-                     below=below["posts"][:15]),
+        page_context(request, board=board, post=post, liked=request.cookies.get(f"vote_{post_id}"),
+                     below=list_posts(post["board"])["posts"][:15]),
     )
-    if str(post_id) not in viewed:
-        resp.set_cookie("viewed", ",".join([*viewed[-200:], str(post_id)]).strip(","), max_age=86400)
+    if first_view:
+        resp.set_cookie("viewed", ",".join([*viewed[-200:], str(post_id)]), max_age=86400, httponly=True)
     return resp
 
 
@@ -306,10 +213,10 @@ def vote(request: Request, post_id: int, kind: str = Form("like")):
     redirect = RedirectResponse(f"/p/{post_id}#vote", status_code=303)
     if request.cookies.get(f"vote_{post_id}"):
         return redirect
-    column = "likes" if kind == "like" else "dislikes"
-    with db.connect() as conn:
-        conn.execute(f"UPDATE posts SET {column} = {column} + 1 WHERE id = ?", (post_id,))
-    redirect.set_cookie(f"vote_{post_id}", column, max_age=86400 * 365)
+    kind = "like" if kind == "like" else "dislike"
+    db.rpc("board_vote", p_id=post_id, p_kind=kind)
+    redirect.set_cookie(f"vote_{post_id}", "likes" if kind == "like" else "dislikes",
+                        max_age=86400 * 365, httponly=True)
     return redirect
 
 
@@ -317,8 +224,8 @@ def vote(request: Request, post_id: int, kind: str = Form("like")):
 def edit_check(request: Request, post_id: int, action: str = "edit"):
     post = fetch_post(post_id)
     return templates.TemplateResponse(
-        request, "password.html", page_context(request, board=get_board(post["board"]), post=post,
-                                               action=action, error=None),
+        request, "password.html",
+        page_context(request, board=get_board(post["board"]), post=post, action=action, error=None),
     )
 
 
@@ -358,14 +265,13 @@ def add_comment(post_id: int, author: str = Form(""), password: str = Form(""), 
 
 
 @app.post("/c/{comment_id}/delete")
-def delete_comment(comment_id: int, password: str = Form("")):
-    with db.connect() as conn:
-        row = conn.execute("SELECT * FROM comments WHERE id = ?", (comment_id,)).fetchone()
-        if not row:
-            raise HTTPException(404, "존재하지 않는 댓글입니다.")
-        if db.check_password(password, row["password_hash"]):
-            conn.execute("DELETE FROM comments WHERE id = ?", (comment_id,))
-    return RedirectResponse(f"/p/{row['post_id']}#comments", status_code=303)
+def delete_comment(comment_id: int, post_id: int = Form(...), password: str = Form("")):
+    try:
+        db.rpc("board_delete_comment", p_id=comment_id, p_password=password)
+    except HTTPException as e:
+        if e.status_code != 403:
+            raise
+    return RedirectResponse(f"/p/{post_id}#comments", status_code=303)
 
 
 @app.get("/healthz", include_in_schema=False)
@@ -412,7 +318,7 @@ class CommentIn(BaseModel):
 def api_boards():
     return [
         {"slug": b["slug"], "name": b["name"], "description": b["description"],
-         "categories": b["category_list"], "writable": b["slug"] != "notice"}
+         "categories": b["category_list"], "writable": b["writable"]}
         for b in get_boards()
     ]
 

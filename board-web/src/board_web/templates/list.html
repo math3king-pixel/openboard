@@ -16,7 +16,7 @@
 
 <div class="list-top">
   <span class="muted small">전체 {{ total }}건 · {{ page }}/{{ pages }} 페이지</span>
-  {% if board.slug not in ('best', 'notice') %}<a class="btn btn-primary" href="/b/{{ board.slug }}/write">✏️ 글쓰기</a>{% endif %}
+  {% if board.writable %}<a class="btn btn-primary" href="/b/{{ board.slug }}/write">✏️ 글쓰기</a>{% endif %}
 </div>
 
 <table class="board-table">
