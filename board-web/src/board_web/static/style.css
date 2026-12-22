@@ -88,7 +88,10 @@ code { font-family: var(--font); background: var(--accent-soft); padding: 0 4px;
 .row.notice { background: var(--accent-soft); }
 .row.current { background: var(--accent-soft); }
 .c-no { display: none; }
-.c-title { order: -1; flex: 1 0 100%; min-width: 0; font-size: 15px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 제목만 말줄임하고 댓글 수·배지는 항상 보이게 */
+.c-title { order: -1; flex: 1 0 100%; display: flex; align-items: center; min-width: 0; font-size: 15px; color: var(--text); white-space: nowrap; }
+.c-title a { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.c-title > span { flex: none; }
 .row.notice .c-title { font-weight: 700; }
 .c-cat:empty { display: none; }
 .row > span:not(.c-title):not(.c-no):not(:last-child)::after { content: "·"; margin-left: 8px; color: var(--muted); }
@@ -169,7 +172,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft
   .row.head { background: var(--soft); font-weight: 600; color: var(--text); border-bottom: 1px solid var(--line); }
   .row:not(.head):hover { background: var(--soft); }
   .c-no { display: block; }
-  .c-title { order: 0; font-size: 14px; text-align: left; }
+  .c-title { order: 0; font-size: 14px; text-align: left; display: flex; }
   .c-cat:empty { display: block; }
   .row > span::after { content: none !important; }
   .c-author { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }

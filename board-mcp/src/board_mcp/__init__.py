@@ -166,7 +166,7 @@ async def write_post(
     author: str = "",
     password: str = "",
 ) -> str:
-    """게시판에 새 글을 작성합니다. 작성된 글에는 🤖(MCP 작성) 표시가 붙습니다.
+    """게시판에 새 글을 작성합니다. 작성된 글에는 AI(MCP 작성) 표시가 붙습니다.
 
     Args:
         board: 게시판 slug (free, qna, info, humor). list_boards로 확인 가능.
