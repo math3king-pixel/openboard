@@ -1,0 +1,16 @@
+{
+  "name": "openboard",
+  "owner": { "name": "math3king-pixel" },
+  "metadata": {
+    "description": "오픈보드 게시판 제작 규칙 스킬과 게시판·Supabase·Playwright·GitHub MCP 묶음"
+  },
+  "plugins": [
+    {
+      "name": "openboard",
+      "source": "./plugins/openboard",
+      "description": "게시판 제작 규칙(Skill) + 게시판 글쓰기·Supabase·Playwright·GitHub MCP를 한 번에 설치",
+      "version": "0.1.0",
+      "category": "development"
+    }
+  ]
+}
