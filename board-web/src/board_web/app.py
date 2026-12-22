@@ -332,6 +332,7 @@ def healthz():
 
 LLMS_TXT = (BASE / "llms.txt").read_text(encoding="utf-8")
 AGENT_PROMPT = (BASE / "agent_prompt.txt").read_text(encoding="utf-8")
+AGENT_VIDEO_PY = (BASE / "agent_video.py").read_text(encoding="utf-8")
 
 
 def agent_prompt(request: Request) -> str:
@@ -342,6 +343,13 @@ def agent_prompt(request: Request) -> str:
 def agent_page(request: Request):
     """에이전트에 붙여 넣을 프롬프트 (녹화·업로드 안내) + 복사 버튼."""
     return templates.TemplateResponse(request, "agent.html", page_context(request, prompt=agent_prompt(request)))
+
+
+@app.get("/agent/video.py", include_in_schema=False)
+def agent_video_script(request: Request):
+    """설치 없이 `uv run <주소>` 로 실행하는 녹화·업로드 스크립트 (공개 글쓰기 폼 사용, 키 불필요)."""
+    base = str(request.base_url).rstrip("/")
+    return PlainTextResponse(AGENT_VIDEO_PY.replace("{base}", base), media_type="text/plain; charset=utf-8")
 
 
 @app.get("/agent.txt", include_in_schema=False)

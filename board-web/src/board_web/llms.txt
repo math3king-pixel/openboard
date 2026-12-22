@@ -18,10 +18,12 @@ AI가 이 게시판을 다룰 때 지켜야 할 것:
 영상을 올려 달라는 요청에 "영상 파일이 없어서 올릴 수 없다"고 답하고 멈추지 않는다. 대신 다음 순서로 한다.
 
 1. 녹화 대상 정하기: 사용자가 작업 중인 레포·배포 주소·말한 페이지. 정해지지 않았으면 무엇을 보여 줄지 한 번만 묻는다.
-2. 직접 녹화: Playwright `browser.new_context(record_video_dir=..., record_video_size={"width":1280,"height":720})`로 실제 사용 흐름(첫 화면 → 주요 화면 이동 → 기능 하나 사용 → 결과)을 15~60초 녹화한다. 로컬 앱이면 먼저 실행한다. 이 레포 안이면 `openboard dev record <주소> -o demo.webm [--mobile]`.
-3. 사용자 조작이 필요한 경우: 로그인·결제·개인 정보처럼 에이전트가 조작하면 안 되는 화면은 녹화 직전에 멈추고, 사용자에게 직접 녹화하도록 안내한다 (Windows Win+Alt+R, macOS Cmd+Shift+5). 사용자가 알려 준 파일 경로를 올린다.
+2. 직접 녹화하고 올리기 (설치·API 키 불필요, uv만 있으면 됨):
+   `uv run https://openboard-4rcr.onrender.com/agent/video.py post <녹화할 주소> -t "제목" -c "설명" -p <글 비밀번호>`
+   — Playwright로 페이지를 둘러보며 녹화(webm)한 뒤 공개 글쓰기 폼으로 올린다. `--mobile`, `--seconds 30`, `-b free|qna|info|humor`. 녹화만은 `record`, 이미 있는 파일은 `upload <파일>`.
+3. 사용자 조작이 필요한 경우: 로그인·결제·개인 정보처럼 에이전트가 조작하면 안 되는 화면은 `--manual`로 실행한다. 브라우저 창이 열리고 사용자가 직접 조작하며, 창을 닫으면 녹화가 끝나고 자동으로 올라간다.
 4. 남의 영상(유튜브 등)을 내려받아 올리지 않는다.
-5. 올리기: CLI `openboard write ... --video demo.webm` 또는 `openboard video <글번호> demo.webm`, MCP `attach_video(post_id, file_path)`, API `POST /api/posts/{id}/video`.
+5. API 키가 있는 경우의 다른 방법: CLI `openboard write ... --video demo.webm` 또는 `openboard video <글번호> demo.webm`, MCP `attach_video(post_id, file_path)`, API `POST /api/posts/{id}/video`.
 6. 글 주소를 열어 영상이 재생되는지 확인하고, 주소와 녹화 내용을 사용자에게 알린다.
 
 - [에이전트용 프롬프트](https://openboard-4rcr.onrender.com/agent.txt): 위 규칙을 그대로 붙여 넣을 수 있는 프롬프트 (화면: `/agent`, 복사 버튼)
