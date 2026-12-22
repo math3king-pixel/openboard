@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_rows.html" import post_row, table_head %}
+{% block title %}{{ board.name }}{% endblock %}
+{% block content %}
+<div class="board-head">
+  <h1>{{ board.name }}</h1>
+  <p class="muted">{{ board.description }}</p>
+</div>
+
+{% if board.category_list %}
+<div class="cat-tabs">
+  <a href="/b/{{ board.slug }}" class="{{ 'on' if not category }}">전체</a>
+  {% for c in board.category_list %}<a href="/b/{{ board.slug }}?category={{ c | urlencode }}" class="{{ 'on' if category == c }}">{{ c }}</a>{% endfor %}
+</div>
+{% endif %}
+
+<div class="list-top">
+  <span class="muted small">전체 {{ total }}건 · {{ page }}/{{ pages }} 페이지</span>
+  {% if board.slug not in ('best', 'notice') %}<a class="btn btn-primary" href="/b/{{ board.slug }}/write">✏️ 글쓰기</a>{% endif %}
+</div>
+
+<table class="board-table">
+  {{ table_head() }}
+  <tbody>
+    {% for p in notices %}{{ post_row(p, notice=True) }}{% endfor %}
+    {% for p in posts %}{{ post_row(p, show_board=show_board) }}{% else %}
+    <tr><td colspan="7" class="empty">{% if q %}'{{ q }}' 검색 결과가 없습니다.{% else %}등록된 글이 없습니다.{% endif %}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% set base = '/best' if board.slug == 'best' else '/b/' ~ board.slug %}
+{% set qs = '&category=' ~ (category | urlencode) ~ '&search_type=' ~ search_type ~ '&q=' ~ (q | urlencode) %}
+<nav class="pager">
+  {% if prev_block %}<a href="{{ base }}?page=1{{ qs }}">« 처음</a><a href="{{ base }}?page={{ prev_block }}{{ qs }}">‹ 이전</a>{% endif %}
+  {% for n in page_range %}<a href="{{ base }}?page={{ n }}{{ qs }}" class="{{ 'on' if n == page }}">{{ n }}</a>{% endfor %}
+  {% if next_block %}<a href="{{ base }}?page={{ next_block }}{{ qs }}">다음 ›</a><a href="{{ base }}?page={{ pages }}{{ qs }}">끝 »</a>{% endif %}
+</nav>
+
+<form class="search-bar" action="{{ base }}">
+  {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
+  <select name="search_type">
+    {% for v, label in [('title_content','제목+내용'),('title','제목'),('content','내용'),('author','글쓴이')] %}
+    <option value="{{ v }}" {{ 'selected' if search_type == v }}>{{ label }}</option>{% endfor %}
+  </select>
+  <input name="q" value="{{ q }}" placeholder="검색어">
+  <button class="btn">검색</button>
+</form>
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ '글 수정' if password is defined else '글쓰기' }}{% endblock %}
+{% block content %}
+<div class="board-head"><h1>{{ board.name }} · {{ '글 수정' if password is defined else '글쓰기' }}</h1></div>
+{% if error %}<div class="alert">{{ error }}</div>{% endif %}
+<form class="box write-form" method="post" action="{{ '/p/' ~ post.id ~ '/edit' if password is defined else '/b/' ~ board.slug ~ '/write' }}">
+  {% if password is defined %}<input type="hidden" name="password" value="{{ password }}"><input type="hidden" name="action" value="edit">
+  {% else %}
+  <div class="row">
+    <input name="author" placeholder="닉네임" required maxlength="30" value="{{ post.author if post else '' }}">
+    <input type="password" name="password" placeholder="비밀번호 (수정·삭제 시 필요)" required>
+  </div>{% endif %}
+  <div class="row">
+    <select name="category">
+      <option value="">말머리 선택</option>
+      {% for c in board.category_list %}<option {{ 'selected' if post and post.category == c }}>{{ c }}</option>{% endfor %}
+    </select>
+    <input name="title" class="grow" placeholder="제목을 입력하세요" required maxlength="200" value="{{ post.title if post else '' }}">
+  </div>
+  <textarea name="content" rows="16" placeholder="내용을 입력하세요" required>{{ post.content if post else '' }}</textarea>
+  <div class="form-actions">
+    <a class="btn" href="{{ '/p/' ~ post.id if password is defined else '/b/' ~ board.slug }}">취소</a>
+    <button class="btn btn-primary">{{ '수정 완료' if password is defined else '등록' }}</button>
+  </div>
+</form>
+{% endblock %}

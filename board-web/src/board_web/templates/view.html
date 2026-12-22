@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "_rows.html" import post_row, table_head %}
+{% block title %}{{ post.title }}{% endblock %}
+{% block content %}
+<div class="board-head small-head"><a href="/b/{{ board.slug }}"><h1>{{ board.name }}</h1></a></div>
+
+<article class="post">
+  <header class="post-head">
+    <h2>{% if post.category %}<em>[{{ post.category }}]</em> {% endif %}{{ post.title }}
+      {% if post.via == 'mcp' %}<span class="bot" title="MCP로 작성된 글">🤖</span>{% endif %}</h2>
+    <div class="post-meta">
+      <span class="author">{{ post.author }}</span>
+      <span>{{ post.created_at }}</span>
+      {% if post.updated_at %}<span class="muted">(수정 {{ post.updated_at }})</span>{% endif %}
+      <span class="right">조회 {{ post.views }} · 추천 {{ post.likes }} · 댓글 {{ post.comments | length }}</span>
+    </div>
+  </header>
+  <div class="post-body">{{ post.content }}</div>
+
+  <form id="vote" class="vote" method="post" action="/p/{{ post.id }}/vote">
+    <button name="kind" value="like" class="vote-btn like {{ 'done' if liked == 'likes' }}" {{ 'disabled' if liked }}>👍<b>{{ post.likes }}</b>추천</button>
+    <button name="kind" value="dislike" class="vote-btn dislike {{ 'done' if liked == 'dislikes' }}" {{ 'disabled' if liked }}>👎<b>{{ post.dislikes }}</b>비추천</button>
+  </form>
+
+  <div class="post-actions">
+    <a class="btn" href="/b/{{ board.slug }}">목록</a>
+    {% if not post.is_notice %}
+    <span class="right">
+      <a class="btn" href="/p/{{ post.id }}/edit?action=edit">수정</a>
+      <a class="btn" href="/p/{{ post.id }}/edit?action=delete">삭제</a>
+      <a class="btn btn-primary" href="/b/{{ board.slug }}/write">글쓰기</a>
+    </span>{% endif %}
+  </div>
+</article>
+
+<section id="comments" class="box comments">
+  <h3>댓글 <b>{{ post.comments | length }}</b></h3>
+  <ul>
+    {% for c in post.comments %}
+    <li id="c{{ c.id }}">
+      <div class="c-meta"><b>{{ c.author }}</b>{% if c.via == 'mcp' %} <span class="bot">🤖</span>{% endif %}
+        <span class="muted small">{{ c.created_at }}</span>
+        <details class="c-del"><summary>삭제</summary>
+          <form method="post" action="/c/{{ c.id }}/delete"><input type="password" name="password" placeholder="비밀번호" required><button class="btn">확인</button></form>
+        </details>
+      </div>
+      <div class="c-body">{{ c.content }}</div>
+    </li>
+    {% else %}<li class="muted">첫 댓글을 남겨 주세요.</li>{% endfor %}
+  </ul>
+  <form class="comment-form" method="post" action="/p/{{ post.id }}/comments">
+    <div class="row"><input name="author" placeholder="닉네임" required maxlength="30"><input type="password" name="password" placeholder="비밀번호" required></div>
+    <textarea name="content" rows="3" placeholder="댓글을 입력하세요" required></textarea>
+    <button class="btn btn-primary">등록</button>
+  </form>
+</section>
+
+<div class="box prevnext">
+  {% if nav.next %}<div><span class="muted">▲ 다음글</span> <a href="/p/{{ nav.next.id }}">{{ nav.next.title }}</a></div>{% endif %}
+  {% if nav.prev %}<div><span class="muted">▼ 이전글</span> <a href="/p/{{ nav.prev.id }}">{{ nav.prev.title }}</a></div>{% endif %}
+</div>
+
+<table class="board-table">
+  {{ table_head() }}
+  <tbody>{% for p in below %}{{ post_row(p, current=post.id) }}{% endfor %}</tbody>
+</table>
+{% endblock %}

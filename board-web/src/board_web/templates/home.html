@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_rows.html" import post_row %}
+{% block content %}
+{% if notices %}
+<section class="box notice-bar">
+  {% for n in notices %}<div><span class="tag tag-notice">공지</span> <a href="/p/{{ n.id }}">{{ n.title }}</a></div>{% endfor %}
+</section>
+{% endif %}
+
+<section class="box">
+  <div class="box-head"><h2>🔥 실시간 베스트</h2><a class="more" href="/best">더보기 ›</a></div>
+  <ol class="best-list">
+    {% for p in best %}
+    <li><span class="rank">{{ loop.index }}</span><span class="tag">{{ p.board_name }}</span>
+      <a href="/p/{{ p.id }}">{{ p.title }}</a>{% if p.comment_count %} <span class="cmt">[{{ p.comment_count }}]</span>{% endif %}
+      <span class="likes-pill">👍 {{ p.likes }}</span></li>
+    {% else %}<li class="muted">아직 베스트 글이 없습니다.</li>{% endfor %}
+  </ol>
+</section>
+
+<div class="grid2">
+  {% for b in preview_boards %}
+  <section class="box">
+    <div class="box-head"><h2>{{ b.name }}</h2><a class="more" href="/b/{{ b.slug }}">더보기 ›</a></div>
+    <ul class="mini-list">
+      {% for p in previews[b.slug] %}
+      <li><a href="/p/{{ p.id }}">{% if p.category %}<em>[{{ p.category }}]</em> {% endif %}{{ p.title }}</a>
+        {% if p.comment_count %}<span class="cmt">[{{ p.comment_count }}]</span>{% endif %}
+        {% if p.via == 'mcp' %}<span class="bot">🤖</span>{% endif %}
+        <span class="date">{{ p.created_at | short_date }}</span></li>
+      {% else %}<li class="muted">글이 없습니다.</li>{% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,19 @@
+[project]
+name = "board-mcp"
+version = "0.1.0"
+description = "오픈보드 게시판 MCP 서버 (글쓰기)"
+authors = [
+    { name = "math3king-pixel", email = "242334609+math3king-pixel@users.noreply.github.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "httpx>=0.29.0",
+    "mcp[cli]>=2.4.0",
+]
+
+[project.scripts]
+board-mcp = "board_mcp:main"
+
+[build-system]
+requires = ["uv_build>=0.13.15,<0.14.0"]
+build-backend = "uv_build"

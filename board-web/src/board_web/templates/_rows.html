@@ -1,0 +1,25 @@
+{# 게시글 목록 행 매크로 #}
+{% macro post_row(p, show_board=False, notice=False, current=None) -%}
+<tr class="{{ 'notice' if notice }}{{ ' current' if current == p.id }}">
+  <td class="col-no">{% if notice %}<span class="tag tag-notice">공지</span>{% else %}{{ p.id }}{% endif %}</td>
+  <td class="col-cat">{% if show_board %}<span class="tag">{{ p.board_name }}</span>{% elif p.category %}{{ p.category }}{% endif %}</td>
+  <td class="col-title">
+    <a href="/p/{{ p.id }}">{{ p.title }}</a>
+    {% if p.comment_count %}<span class="cmt">[{{ p.comment_count }}]</span>{% endif %}
+    {% if p.created_at is new %}<span class="new">N</span>{% endif %}
+    {% if p.via == 'mcp' %}<span class="bot" title="MCP로 작성된 글">🤖</span>{% endif %}
+    {% if p.likes >= 10 %}<span class="hot">HOT</span>{% endif %}
+  </td>
+  <td class="col-author">{{ p.author }}</td>
+  <td class="col-date">{{ p.created_at | short_date }}</td>
+  <td class="col-num">{{ p.views }}</td>
+  <td class="col-num likes">{{ p.likes }}</td>
+</tr>
+{%- endmacro %}
+
+{% macro table_head() -%}
+<thead><tr>
+  <th class="col-no">번호</th><th class="col-cat">분류</th><th class="col-title">제목</th>
+  <th class="col-author">글쓴이</th><th class="col-date">날짜</th><th class="col-num">조회</th><th class="col-num">추천</th>
+</tr></thead>
+{%- endmacro %}

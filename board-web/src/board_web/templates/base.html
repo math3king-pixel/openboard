@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}오픈보드{% endblock %} - 오픈보드 커뮤니티</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="gnb">
+  <div class="wrap gnb-inner">
+    <a class="logo" href="/">오픈<b>보드</b></a>
+    <form class="gnb-search" action="{{ '/b/' ~ board.slug if board is defined and board.slug not in ('best',) else '/b/free' }}">
+      <input type="hidden" name="search_type" value="title_content">
+      <input name="q" placeholder="게시판 검색" value="{{ q if q is defined else '' }}">
+      <button>검색</button>
+    </form>
+  </div>
+  <nav class="board-nav">
+    <div class="wrap">
+      <a href="/" class="{{ 'on' if board is not defined }}">홈</a>
+      <a href="/best" class="{{ 'on' if board is defined and board.slug == 'best' }}">🔥 베스트</a>
+      {% for b in boards %}
+      <a href="/b/{{ b.slug }}" class="{{ 'on' if board is defined and board.slug == b.slug }}">{{ b.name }}</a>
+      {% endfor %}
+    </div>
+  </nav>
+</header>
+
+<div class="wrap layout">
+  <main class="content">{% block content %}{% endblock %}</main>
+  <aside class="side">
+    <section class="box">
+      <h3>게시판</h3>
+      <ul class="side-boards">
+        <li><a href="/best">🔥 베스트</a></li>
+        {% for b in boards %}<li><a href="/b/{{ b.slug }}">{{ b.name }}</a></li>{% endfor %}
+      </ul>
+    </section>
+    <section class="box">
+      <h3>MCP 글쓰기</h3>
+      <p class="muted small">AI 어시스턴트가 <code>board-mcp</code> 서버로 글을 쓰면 <span class="bot">🤖</span> 표시가 붙습니다.
+        API 문서: <a href="/api/docs">/api/docs</a></p>
+    </section>
+  </aside>
+</div>
+
+<footer class="footer"><div class="wrap">© 오픈보드 커뮤니티 · FastAPI + SQLite · MCP 연동</div></footer>
+</body>
+</html>
